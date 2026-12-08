@@ -20,12 +20,13 @@ export default function WireList({ players = [] }) {
               <p className="truncate text-xs font-semibold text-white/85">{short(player.name)}</p>
               <p className="font-mono text-[9px] uppercase text-white/35">
                 {label(player.position) === "D/ST" ? <GlossaryChip term="dst" bare>D/ST</GlossaryChip> : label(player.position)} · {player.percentOwned || 0}% owned
+                {player.percentChange >= 1 ? <span className="ml-1 text-emerald-300">+{Math.round(player.percentChange)}%</span> : null}
               </p>
             </div>
           </div>
           <div className="shrink-0 text-right font-mono text-[9px] uppercase text-white/45">
             <p><span className="text-emerald-300">{player.weeklyProj || 0}</span> wk</p>
-            <p><span className="text-white/75">{player.seasonProj || 0}</span> <GlossaryChip term="ros" bare>ROS</GlossaryChip></p>
+            <p><span className="text-white/75">{player.recentAvg || player.seasonAvg || 0}</span> avg</p>
           </div>
         </div>
       ))}

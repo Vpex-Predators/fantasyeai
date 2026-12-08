@@ -19,9 +19,18 @@ export default function WaiverWire() {
   const [error, setError] = useState(null);
   const scanRef = useRef(null);
   const handleScanReady = useCallback((scan) => { scanRef.current = scan; }, []);
-  // Native pull-to-refresh at the top of the page re-runs the waiver scan —
-  // the same handler as the "Scan the wire" button.
-  const handlePullRefresh = useCallback(async () => { await scanRef.current?.(true); }, []);
+
+  const loadData = useCallback(async (force = false) => {
+    const res = await base44.functions.invoke("getWarRoomData", { force });
+    setData(res.data);
+    setError(null);
+  }, []);
+
+  // Native pull-to-refresh at the top of the page refreshes live ESPN data and
+  // re-runs the waiver scan together.
+  const handlePullRefresh = useCallback(async () => {
+    await scanRef.current?.(true);
+  }, []);
   const { pull, refreshing: pulling } = usePullToRefresh(handlePullRefresh);
 
   useEffect(() => {
@@ -48,7 +57,7 @@ export default function WaiverWire() {
           : error ? <div className="border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-300">{error}</div>
           : !isAuthenticated ? <HudPanel label="Access restricted"><p className="text-xs text-white/60">Sign in to scan your league's waiver wire.</p><Link to="/" className="mt-3 inline-block no-callout inline-flex min-h-[44px] items-center bg-emerald-400 px-5 py-2.5 text-sm font-bold uppercase text-slate-950">Back to command</Link></HudPanel>
           : data && !data.locked ? <HudPanel label="Team lock required"><p className="text-xs text-white/60">Lock your team before scanning the wire.</p><Link to="/dashboard" className="mt-3 inline-block no-callout inline-flex min-h-[44px] items-center bg-emerald-400 px-5 py-2.5 text-sm font-bold uppercase text-slate-950">Lock my team</Link></HudPanel>
-          : d ? <><WaiverRadar starters={roster.filter((p) => p.isStarter)} bench={roster.filter((p) => !p.isStarter)} freeAgents={d.freeAgents || []} onScanReady={handleScanReady} /></> : null}
+          : d ? <WaiverRadar starters={roster.filter((p) => p.isStarter)} bench={roster.filter((p) => !p.isStarter)} freeAgents={d.freeAgents || []} onScanReady={handleScanReady} onRefreshData={() => loadData(true)} /> : null}
       </main>
       </PlayerNameProvider>
       <AppNavBar />

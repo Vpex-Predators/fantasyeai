@@ -21,7 +21,8 @@ export async function espnFetch(url, extraHeaders = {}) {
       'Accept': 'application/json, text/plain, */*',
       'Referer': 'https://fantasy.espn.com/',
       ...extraHeaders
-    }
+    },
+    signal: AbortSignal.timeout(12000)
   });
   if (!res.ok) {
     let msg = `ESPN returned an error (${res.status}).`;
@@ -42,9 +43,9 @@ export async function espnFetch(url, extraHeaders = {}) {
 const CACHE_TTL_MS = 60 * 1000;
 const espnCache = new Map();
 
-export async function fetchLeague(season, leagueId, views) {
+export async function fetchLeague(season, leagueId, views, bypassCache = false) {
   const key = `league|${season}|${leagueId}|${views.join(',')}`;
-  const cached = espnCache.get(key);
+  const cached = !bypassCache ? espnCache.get(key) : null;
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
   const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}/segments/0/leagues/${leagueId}?view=${views.join('&view=')}`;
   const data = await espnFetch(url);
@@ -56,12 +57,12 @@ export async function fetchLeague(season, leagueId, views) {
 
 // The league lives under the season ESPN currently serves it for — if the
 // rollover hasn't happened yet, the previous season still holds the data.
-export async function fetchLeagueCurrent(views, leagueId = DEFAULT_LEAGUE_ID) {
+export async function fetchLeagueCurrent(views, leagueId = DEFAULT_LEAGUE_ID, bypassCache = false) {
   const seasons = [defaultSeason(), defaultSeason() - 1];
   let lastError = null;
   for (const season of seasons) {
     try {
-      const league = await fetchLeague(season, leagueId, views);
+      const league = await fetchLeague(season, leagueId, views, bypassCache);
       return { league, season };
     } catch (e) {
       if (e && e.status === 404) { lastError = e; continue; }
@@ -101,7 +102,7 @@ export function statValue(player, sourceId, periodId) {
 }
 
 // Free agents on the league wire — ESPN requires the X-Fantasy-Filter header for this view.
-export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 50) {
+export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 50, bypassCache = false) {
   const faFilter = JSON.stringify({
     players: {
       limit,
@@ -110,7 +111,7 @@ export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 5
     }
   });
   const cacheKey = `fa|${season}|${leagueId}|${currentPeriod}|${limit}`;
-  const cached = espnCache.get(cacheKey);
+  const cached = !bypassCache ? espnCache.get(cacheKey) : null;
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
   const data = await espnFetch(
     `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}/segments/0/leagues/${leagueId}?view=kona_player_info&scoringPeriodId=${currentPeriod}`,
@@ -119,14 +120,24 @@ export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 5
   // These entries carry the player directly on `player` (no playerPoolEntry wrapper).
   const parsed = ((data.players || []).map(entry => {
     const player = (entry.playerPoolEntry && entry.playerPoolEntry.player) || entry.player || {};
+    const actuals = weeklyTrend(player, currentPeriod);
+    const recent = actuals.slice(-3);
+    const seasonActual = statValue(player, 0, 0);
+    const ownership = player.ownership || {};
     return {
       id: String(player.id ?? ''),
       name: player.fullName || 'Unknown',
       position: POSITION_BY_ID[player.defaultPositionId] || player.defaultPosition || '',
       injuryStatus: player.injuryStatus || 'ACTIVE',
-      percentOwned: (player.ownership && player.ownership.percentOwned) || (entry.playerPoolEntry && entry.playerPoolEntry.percentOwned) || 0,
-      seasonProj: round1(statValue(player, 1, 0) || statValue(player, 0, 0)),
-      weeklyProj: round1(statValue(player, 1, currentPeriod))
+      waiverStatus: entry.status || 'FREEAGENT',
+      percentOwned: round1(ownership.percentOwned ?? (entry.playerPoolEntry && entry.playerPoolEntry.percentOwned) ?? 0),
+      percentChange: round1(ownership.percentChange ?? 0),
+      seasonProj: round1(statValue(player, 1, 0) || seasonActual),
+      seasonActual: round1(seasonActual),
+      seasonAvg: actuals.length > 0 ? round1(seasonActual / actuals.length) : 0,
+      recentAvg: recent.length > 0 ? round1(recent.reduce((sum, w) => sum + w.points, 0) / recent.length) : 0,
+      weeklyProj: round1(statValue(player, 1, currentPeriod)),
+      trend: recent
     };
   }).filter(p => p.id));
   espnCache.set(cacheKey, { at: Date.now(), data: parsed });

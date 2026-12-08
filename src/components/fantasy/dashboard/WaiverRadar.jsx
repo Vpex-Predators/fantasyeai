@@ -18,7 +18,23 @@ const PRIORITY_STYLES = {
   medium: { label: "Consider", cls: "border border-amber-400/40 bg-amber-400/15 text-amber-300" },
   low: { label: "Watch", cls: "text-white/40" }
 };
+const CONFIDENCE_LABELS = { high: "High conf.", medium: "Med conf.", low: "Low conf." };
+const REFRESH_LABELS = {
+  target_claimed: "Auto-refreshed (a target was claimed)",
+  roster_changed: "Auto-refreshed (your roster changed)",
+  expired: "Auto-refreshed with latest news"
+};
 const POSITION_TABS = ["All", "QB", "RB", "WR", "TE", "D/ST", "K"];
+
+function formatFreshness(iso) {
+  if (!iso) return "";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 2) return "Updated just now";
+  if (mins < 60) return `Updated ${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `Updated ${hrs}h ago`;
+  return `Updated ${new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" })}`;
+}
 const INJURY_LABELS = {
   QUESTIONABLE: "questionable", Q: "questionable",
   OUT: "out", O: "out",
@@ -28,7 +44,7 @@ const INJURY_LABELS = {
 };
 const positionLabel = pos => (pos === "DST" ? "D/ST" : pos);
 
-export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }) {
+export default function WaiverRadar({ freeAgents, bench, starters, onScanReady, onRefreshData }) {
   const [targets, setTargets] = useState(null);
   const [weaknesses, setWeaknesses] = useState([]);
   const [scanning, setScanning] = useState(false);
@@ -36,6 +52,7 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
   const [openName, setOpenName] = useState(null);
   const [posTab, setPosTab] = useState("All");
   const [scannedAt, setScannedAt] = useState(null);
+  const [refreshNote, setRefreshNote] = useState("");
   const [showAll, setShowAll] = useState(false);
 
   // Quick live flags from the lineup: injured starters without a backup.
@@ -49,15 +66,20 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
       .map(s => `${shortName(s.name)} is ${INJURY_LABELS[String(s.injuryStatus || "").toUpperCase()]} and you have no backup ${realPos(s) || s.position}`);
   }, [starters, bench]);
 
-  // force=true runs a fresh scan; force=false serves this week's cached scan instantly.
+  // force=true runs a fresh live scan (and refreshes the ESPN wire list);
+  // force=false serves the cache if still fresh, valid, and unclaimed.
   const scan = async (force = true) => {
     setScanning(true);
     setError(null);
     try {
-      const res = await base44.functions.invoke("getWaiverTargets", { force });
+      const [res] = await Promise.all([
+        base44.functions.invoke("getWaiverTargets", { force }),
+        force && onRefreshData ? onRefreshData().catch(() => null) : Promise.resolve()
+      ]);
       setTargets(res.data.targets || []);
       setWeaknesses(res.data.weaknesses || []);
       setScannedAt(res.data.scanned_at || null);
+      setRefreshNote(REFRESH_LABELS[res.data.refresh_reason] || "");
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Scan failed — try again in a bit.");
     } finally {
@@ -129,7 +151,11 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
       {error && <p className="mb-2 text-xs text-rose-300">{error}</p>}
 
       {scanning && (
-        <p className="py-2 text-xs text-white/50">Checking live news, injuries and the wire for your weak spots…</p>
+        <div className="space-y-2 py-2">
+          <p className="text-xs text-white/60">Scanning live ESPN wire, 3-game trends, injury news &amp; your roster…</p>
+          <div className="h-20 animate-pulse rounded-xl border border-white/10 bg-white/5" />
+          <div className="h-20 animate-pulse rounded-xl border border-white/10 bg-white/5" />
+        </div>
       )}
 
       {!scanning && shownTargets.length > 0 && (
@@ -158,6 +184,14 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
                         · {positionLabel(t.position) === "D/ST" ? <GlossaryChip term="dst" bare>D/ST</GlossaryChip> : positionLabel(t.position)}
                       </span>
                     </p>
+                    {t.edge_note && (
+                      <p className="mt-0.5 font-mono text-[10px] font-semibold text-emerald-300/90">
+                        {t.edge_note}
+                        {t.confidence && CONFIDENCE_LABELS[t.confidence] ? (
+                          <span className="ml-1.5 font-normal text-white/45">· {CONFIDENCE_LABELS[t.confidence]}</span>
+                        ) : null}
+                      </p>
+                    )}
                     <p className="mt-0.5 text-[10px] leading-snug text-white/55">{t.why_brief}</p>
                     {t.news_note && (
                       <p className="mt-1 flex items-start gap-1 text-[10px] leading-snug text-amber-200/80">
@@ -212,16 +246,12 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
               </div>
             );
           })}
-          <div className="flex items-center justify-between pt-1">
-            <p className="text-[10px] text-white/40">
-              Tap a player for the source and a drop idea.
-              {scannedAt && (
-                <span className="ml-1 text-white/25">
-                  Scanned {new Date(scannedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                </span>
-              )}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <p className="text-[10px] text-white/45">
+              {scannedAt ? formatFreshness(scannedAt) : "Tap a player for source & drop."}
+              {refreshNote ? <span className="ml-1.5 text-emerald-300/80">· {refreshNote}</span> : null}
             </p>
-            <button onClick={() => scan(true)} className="no-callout min-h-[44px] px-1 text-sm font-semibold uppercase tracking-wider text-emerald-400/80 hover:text-emerald-300">
+            <button onClick={() => scan(true)} className="no-callout min-h-[44px] shrink-0 px-1 text-sm font-semibold uppercase tracking-wider text-emerald-400/80 hover:text-emerald-300">
               Re-scan
             </button>
           </div>

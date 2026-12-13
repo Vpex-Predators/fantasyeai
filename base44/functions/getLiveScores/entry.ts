@@ -18,7 +18,8 @@ export default async function(req) {
     const localDate = await localDayFromRequest(req);
 
     const [leagueRes, locks] = await Promise.all([
-      fetchLeagueCurrent(['mNav', 'mTeam', 'mRoster', 'mScoreboard']),
+      // Manual refresh: bypass the short-lived server cache and ESPN's CDN.
+      fetchLeagueCurrent(['mNav', 'mTeam', 'mRoster', 'mScoreboard'], DEFAULT_LEAGUE_ID, true),
       base44.asServiceRole.entities.TeamLock.filter({ user_id: user.id, league_id: DEFAULT_LEAGUE_ID })
     ]);
     const { league } = leagueRes;

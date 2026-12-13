@@ -14,9 +14,12 @@ export async function espnFetch(url, extraHeaders = {}, fresh = false) {
   if (!espnS2 || !swid) {
     throw new Error('ESPN cookies are not configured on the server (ESPN_S2 / ESPN_SWID secrets).');
   }
+  // The server runtime only accepts 'no-store' / 'no-cache' here — any other
+  // mode (including 'default') throws "Unsupported cache mode" on every call,
+  // so the option is omitted entirely unless a fresh read is requested.
   const res = await fetch(url, {
     signal: AbortSignal.timeout(10000),
-    cache: fresh ? 'no-store' : 'default',
+    ...(fresh ? { cache: 'no-store' } : {}),
     headers: {
       Cookie: `espn_s2=${espnS2}; SWID=${swid}`,
       'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
@@ -59,12 +62,12 @@ export async function fetchLeague(season, leagueId, views, fresh = false) {
 
 // The league lives under the season ESPN currently serves it for — if the
 // rollover hasn't happened yet, the previous season still holds the data.
-export async function fetchLeagueCurrent(views, leagueId = DEFAULT_LEAGUE_ID) {
+export async function fetchLeagueCurrent(views, leagueId = DEFAULT_LEAGUE_ID, fresh = false) {
   const seasons = [defaultSeason(), defaultSeason() - 1];
   let lastError = null;
   for (const season of seasons) {
     try {
-      const league = await fetchLeague(season, leagueId, views);
+      const league = await fetchLeague(season, leagueId, views, fresh);
       return { league, season };
     } catch (e) {
       if (e && e.status === 404) { lastError = e; continue; }

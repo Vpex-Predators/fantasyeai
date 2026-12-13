@@ -1,17 +1,42 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import {
   DEFAULT_LEAGUE_ID, fetchLeagueCurrent, fetchFreeAgents,
-  parseTeamRoster, leaguePeriods, INJURY_LABELS, realPos
+  parseTeamRoster, leaguePeriods, INJURY_LABELS, realPos, defaultSeason, fetchLeague
 } from '../../shared/espnLeague.js';
 
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const user = await base44.auth.me().catch(e => e.status === 401 ? null : Promise.reject(e));
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const force = body.force === true;
+    const force = body?.force === true;
+
+    // The Analyst's availability check never reads or writes the weekly AI scan.
+    if (body?.live === true) {
+      const ids = body.player_ids ?? [];
+      if (!Array.isArray(ids) || ids.length > 5 || !ids.every(id => /^-?[1-9]\d{0,9}$/.test(String(id)))) {
+        return Response.json({ error: 'Provide up to five ESPN player IDs.' }, { status: 400 });
+      }
+      const position = typeof body.position === 'string' ? realPos({ position: body.position }) : '';
+      const locks = await base44.asServiceRole.entities.TeamLock.filter({ user_id: user.id, league_id: DEFAULT_LEAGUE_ID }, '-created_date', 1);
+      if (!locks[0]) return Response.json({ error: 'Lock your team on the dashboard first.' }, { status: 400 });
+
+      const season = defaultSeason();
+      const league = await fetchLeague(season, DEFAULT_LEAGUE_ID, ['mTeam', 'mRoster'], true);
+      const period = Number(league.scoringPeriodId || league.status?.currentMatchupPeriod || league.status?.latestScoringPeriod);
+      if (!Number.isInteger(period) || period < 1 || !league.teams?.some(t => String(t.id) === String(locks[0].team_id)) ||
+          !league.teams.every(team => Array.isArray(team.roster?.entries))) {
+        return Response.json({ error: 'Could not verify the current ESPN league rosters.' }, { status: 502 });
+      }
+      const rostered = new Set(league.teams.flatMap(t => t.roster.entries.map(e => String(e.playerId ?? e.playerPoolEntry?.player?.id))));
+      const pool = await fetchFreeAgents(season, DEFAULT_LEAGUE_ID, period, ids.length || 200, { fresh: true, ids: ids.map(String) });
+      const targets = pool.filter(p => !rostered.has(p.id) && p.name !== 'Unknown' && (!position || realPos(p) === position))
+        .sort((a, b) => b.weeklyProj - a.weeklyProj || b.seasonProj - a.seasonProj)
+        .slice(0, ids.length || 30);
+      return Response.json({ verified: true, cached: false, league_id: DEFAULT_LEAGUE_ID, season, week: period, checked_at: new Date().toISOString(), targets });
+    }
 
     const { league, season } = await fetchLeagueCurrent(['mNav', 'mTeam', 'mRoster']);
     const { currentPeriod } = leaguePeriods(league);

@@ -8,18 +8,21 @@ export function defaultSeason() {
   return now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
 }
 
-export async function espnFetch(url, extraHeaders = {}) {
+export async function espnFetch(url, extraHeaders = {}, fresh = false) {
   const espnS2 = secrets.get('ESPN_S2');
   const swid = secrets.get('ESPN_SWID');
   if (!espnS2 || !swid) {
     throw new Error('ESPN cookies are not configured on the server (ESPN_S2 / ESPN_SWID secrets).');
   }
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(10000),
+    cache: fresh ? 'no-store' : 'default',
     headers: {
       Cookie: `espn_s2=${espnS2}; SWID=${swid}`,
       'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
       'Accept': 'application/json, text/plain, */*',
       'Referer': 'https://fantasy.espn.com/',
+      ...(fresh ? { 'Cache-Control': 'no-cache, no-store' } : {}),
       ...extraHeaders
     }
   });
@@ -42,12 +45,12 @@ export async function espnFetch(url, extraHeaders = {}) {
 const CACHE_TTL_MS = 60 * 1000;
 const espnCache = new Map();
 
-export async function fetchLeague(season, leagueId, views) {
+export async function fetchLeague(season, leagueId, views, fresh = false) {
   const key = `league|${season}|${leagueId}|${views.join(',')}`;
   const cached = espnCache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
+  if (!fresh && cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
   const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}/segments/0/leagues/${leagueId}?view=${views.join('&view=')}`;
-  const data = await espnFetch(url);
+  const data = await espnFetch(url, {}, fresh);
   const league = (data.leagues && data.leagues[0]) || ((data.teams || data.settings || data.id) ? data : null);
   if (!league) throw new Error('ESPN responded, but no league data was returned.');
   espnCache.set(key, { at: Date.now(), data: league });
@@ -101,35 +104,42 @@ export function statValue(player, sourceId, periodId) {
 }
 
 // Free agents on the league wire — ESPN requires the X-Fantasy-Filter header for this view.
-export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 50) {
+export async function fetchFreeAgents(season, leagueId, currentPeriod, limit = 50, { fresh = false, ids = [] } = {}) {
+  const statuses = ['FREEAGENT', 'WAIVERS'];
   const faFilter = JSON.stringify({
     players: {
       limit,
       sortPercOwned: { sortAsc: false, sortPriority: 1 },
-      filterStatus: { value: ['FREEAGENT', 'WAIVERS'] }
+      filterStatus: { value: statuses },
+      ...(ids.length ? { filterIds: { value: ids.map(Number) } } : {})
     }
   });
   const cacheKey = `fa|${season}|${leagueId}|${currentPeriod}|${limit}`;
   const cached = espnCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
+  if (!fresh && cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
   const data = await espnFetch(
     `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}/segments/0/leagues/${leagueId}?view=kona_player_info&scoringPeriodId=${currentPeriod}`,
-    { 'X-Fantasy-Filter': faFilter }
+    { 'X-Fantasy-Filter': faFilter }, fresh
   );
-  // These entries carry the player directly on `player` (no playerPoolEntry wrapper).
-  const parsed = ((data.players || []).map(entry => {
+  if (fresh && !Array.isArray(data.players)) throw new Error('ESPN did not return a waiver list.');
+  const entries = (data.players || []).filter(entry => !fresh || (
+    statuses.includes(entry.status ?? entry.playerPoolEntry?.status) &&
+    Number(entry.onTeamId ?? entry.playerPoolEntry?.onTeamId ?? 0) === 0
+  ));
+  const parsed = (entries.map(entry => {
     const player = (entry.playerPoolEntry && entry.playerPoolEntry.player) || entry.player || {};
     return {
       id: String(player.id ?? ''),
       name: player.fullName || 'Unknown',
       position: POSITION_BY_ID[player.defaultPositionId] || player.defaultPosition || '',
       injuryStatus: player.injuryStatus || 'ACTIVE',
+      ...(fresh ? { availability: entry.status ?? entry.playerPoolEntry?.status } : {}),
       percentOwned: (player.ownership && player.ownership.percentOwned) || (entry.playerPoolEntry && entry.playerPoolEntry.percentOwned) || 0,
       seasonProj: round1(statValue(player, 1, 0) || statValue(player, 0, 0)),
       weeklyProj: round1(statValue(player, 1, currentPeriod))
     };
-  }).filter(p => p.id));
-  espnCache.set(cacheKey, { at: Date.now(), data: parsed });
+  }).filter(p => p.id && (!ids.length || ids.includes(p.id))));
+  if (!fresh) espnCache.set(cacheKey, { at: Date.now(), data: parsed });
   return parsed;
 }
 

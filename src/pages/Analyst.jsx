@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Calculator, RotateCcw, Send } from "lucide-react";
-import MessageBubble from "@/components/analyst/MessageBubble";
+import AnalystReplies from "@/components/analyst/AnalystReplies";
 import ThinkingIndicator from "@/components/analyst/ThinkingIndicator";
 import AppNavBar from "@/components/AppNavBar";
 
@@ -172,7 +172,7 @@ export default function Analyst() {
             </div>
           )}
 
-          {messages.map((m, i) => <MessageBubble key={i} message={m} />)}
+          <AnalystReplies messages={messages} conversationId={conversation?.id} />
           {waitingForReply && <ThinkingIndicator label="Working" />}
           <div ref={bottomRef} />
         </div>

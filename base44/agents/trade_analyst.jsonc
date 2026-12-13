@@ -46,7 +46,7 @@
     "enabled": true,
     "scope": "user",
     "include_other_conversation_context": false,
-    "instructions": null
+    "instructions": "Save per-user memories only for lasting preferences and league context: scoring format (such as 12-team full PPR), roster setup, waiver strategy, risk tolerance, favorite teams/players, and recurring trade goals. Never save temporary game scores, weekly matchups, one-day injury rumors, stale odds, or unverified stats that expire after a game."
   },
   "allow_anonymous_access": false,
   "name": "trade_analyst"

@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, Loader2, Newspaper
 import GlossaryChip from "@/components/hud/GlossaryChip";
 import WireList from "@/components/waiver/WireList";
 import WaiverPlayerNumbers from "@/components/waiver/WaiverPlayerNumbers";
+import WaiverIntel from "@/components/waiver/WaiverIntel";
 import { buildShortNames, shortName } from "@/lib/playerNames";
 import { realPos } from "@/lib/lineupOrder";
 
@@ -239,6 +240,8 @@ export default function WaiverRadar({ freeAgents, bench, starters, onScanReady }
           Hit “Scan the wire” for targets picked around your team’s weak spots, hidden gems and injury backups.
         </p>
       )}
+
+      <WaiverIntel targets={targets || []} starters={starters || []} bench={bench || []} freeAgents={freeAgents || []} />
 
       {/* Full wire browsing — one tool, collapsed behind Show more */}
       <div className="mt-3 border-t border-white/10 pt-3">

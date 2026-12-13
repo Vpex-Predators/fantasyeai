@@ -1,4 +1,6 @@
 {
   "type": "hugging_face",
-  "scopes": []
+  "scopes": [
+    "inference-api"
+  ]
 }

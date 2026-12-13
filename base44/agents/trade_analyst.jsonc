@@ -28,6 +28,10 @@
     {
       "function_name": "getWaiverTargets",
       "description": "Call getAnalystContext first if league_id or team_id is not already loaded. Returns top available free agents and waiver wire targets in the user's 12-team full PPR ESPN league (1 QB, 2 RB, 2 WR, 1 TE, 1 FLEX, 1 K, 1 D/ST) with weekly/ROS projections, usage trends, and FAAB/pickup priority. Call this whenever evaluating 2-for-1 or 3-for-2 trades to check the real value of an open roster spot, or when finding waiver replacements before trading away positional depth. "
+    },
+    {
+      "function_name": "getWarRoomData",
+      "description": "Returns league-wide war room data for the user's 12-team full PPR ESPN league (League ID 1435304362), including all managers' full rosters, positional strengths/weaknesses, standings, playoff odds, and league-wide trade context. Call this whenever identifying realistic trade partners across the league, checking what surplus or holes other teams have before building a trade offer, or getting full-league context that getAnalystContext does not return."
     }
   ],
   "context_files": [],

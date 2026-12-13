@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 // Readable answer typography — plain paragraphs and a short bullet list.
@@ -24,12 +24,67 @@ const markdownComponents = {
   code: ({ children }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-sm">{children}</code>,
 };
 
-// Shows only the summarized answer. Anything the agent appends after a
-// detail heading is dropped, so the user sees one clean result.
+// Shows the summarized answer. Anything the agent writes under a detail
+// heading is pulled out: Sources becomes a tap-to-open popup, and the rest
+// is never shown.
 function AssistantContent({ content }) {
-  const cut = content.search(/^#{1,6}\s*(the numbers|sources?)\s*$/im);
-  const main = cut === -1 ? content : content.slice(0, cut).trim();
-  return <ReactMarkdown components={markdownComponents}>{main}</ReactMarkdown>;
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const sourcesMatch = content.match(/^#{1,6}\s*sources?\s*$/im);
+  const numbersMatch = content.match(/^#{1,6}\s*the numbers\s*$/im);
+  const cuts = [sourcesMatch, numbersMatch]
+    .filter(Boolean)
+    .map(m => m.index)
+    .sort((a, b) => a - b);
+
+  const main = content.slice(0, cuts.length ? cuts[0] : content.length).trim();
+
+  let sources = "";
+  if (sourcesMatch) {
+    const start = sourcesMatch.index;
+    const after = cuts.filter(i => i > start);
+    const end = after.length ? after[0] : content.length;
+    sources = content
+      .slice(start, end)
+      .replace(/^#{1,6}\s*sources?\s*/i, "")
+      .trim();
+  }
+
+  return (
+    <div>
+      <ReactMarkdown components={markdownComponents}>{main}</ReactMarkdown>
+
+      {sources && (
+        <div ref={ref} className="relative mt-2">
+          <button
+            onClick={() => setOpen(o => !o)}
+            aria-expanded={open}
+            className="no-callout text-sm font-medium text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-emerald-600"
+          >
+            Sources
+          </button>
+          {open && (
+            <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-4.5rem))] animate-fade-up rounded-xl border border-border bg-card p-3 shadow-lg">
+              <p className="mb-1.5 font-heading text-sm font-semibold text-foreground">Sources</p>
+              <div className="text-muted-foreground">
+                <ReactMarkdown components={markdownComponents}>{sources}</ReactMarkdown>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function MessageBubble({ message }) {
@@ -37,6 +92,7 @@ export default function MessageBubble({ message }) {
   // Tool-only turns and in-flight placeholders have no text — render nothing
   // rather than an empty bubble above the progress ring.
   if (!message.content || !message.content.trim()) return null;
+
   return (
     <div className={isUser ? "flex justify-end" : "flex justify-start"}>
       <div
@@ -46,11 +102,9 @@ export default function MessageBubble({ message }) {
             : "animate-fade-up max-w-[92%] rounded-[18px] rounded-bl-[4px] border border-border bg-card px-3.5 py-3 text-foreground shadow-sm"
         }
       >
-        {message.content && (
-          isUser
-            ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</p>
-            : <AssistantContent content={message.content} />
-        )}
+        {isUser
+          ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</p>
+          : <AssistantContent content={message.content} />}
       </div>
     </div>
   );

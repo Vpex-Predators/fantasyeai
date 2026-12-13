@@ -9,12 +9,7 @@ import GlassBackdrop from "@/components/hud/GlassBackdrop";
 import HudStatusBar from "@/components/hud/HudStatusBar";
 import FloatingAuthCard from "@/components/fantasy/home/FloatingAuthCard";
 import MatchupHero from "@/components/fantasy/home/MatchupHero";
-import WaiverLineupCard from "@/components/fantasy/home/WaiverLineupCard";
-import WarRoomCard from "@/components/fantasy/home/WarRoomCard";
-import TeamStatusCard from "@/components/fantasy/home/TeamStatusCard";
-import LeagueRivalsCard from "@/components/fantasy/home/LeagueRivalsCard";
-import LeaguePulseCard from "@/components/fantasy/home/LeaguePulseCard";
-import AnalystDoorwayCard from "@/components/fantasy/home/AnalystDoorwayCard";
+import RosterHub from "@/components/fantasy/home/RosterHub";
 import AiAnalystPanel from "@/components/fantasy/home/AiAnalystPanel";
 import { PlayerNameProvider } from "@/components/PlayerNameProvider";
 
@@ -74,7 +69,7 @@ export default function Home() {
       <GlassBackdrop />
       <HudStatusBar
         title="Command center"
-        sub={d ? `${d.league.name.trim()} · WK ${d.league.week} · ${d.myTeam.wins}-${d.myTeam.losses}` : "Live scores, odds & waiver picks"}
+        sub={d ? `${d.league.name.trim()} · WK ${d.league.week} · ${d.myTeam.wins}-${d.myTeam.losses}` : "Roster, lineup & team performance"}
         tag={d ? "LIVE" : "STANDBY"}
       />
 
@@ -89,7 +84,7 @@ export default function Home() {
           <>
             <p className="flex items-center justify-center gap-2 text-center font-mono text-[10px] uppercase tracking-[0.18em] text-white/45">
               <Radar className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              Matchup, waiver & league previews load here
+              Matchup, roster & team stats load here
             </p>
             <LockedSkeleton />
           </>
@@ -114,13 +109,8 @@ export default function Home() {
             names={[...(d.myTeam.starters || []), ...(d.myTeam.bench || []), ...(d.opponentStarters || [])].map(p => p.name)}
           >
             <MatchupHero data={d} delay={0} />
-            <WaiverLineupCard data={d} delay={90} />
-            <WarRoomCard data={d} delay={180} />
-            <TeamStatusCard data={d} delay={270} />
-            <LeagueRivalsCard data={d} delay={360} />
-            <LeaguePulseCard data={d} delay={450} />
-            <AnalystDoorwayCard delay={540} />
-            <AiAnalystPanel data={d} delay={630} />
+            <RosterHub data={d} delay={90} />
+            <AiAnalystPanel data={d} delay={180} />
           </PlayerNameProvider>
         ) : null}
 

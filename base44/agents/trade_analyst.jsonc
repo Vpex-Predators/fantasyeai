@@ -20,6 +20,10 @@
     {
       "function_name": "tradeIntel",
       "description": "Analyzes fantasy trade proposals, identifies realistic league trade partners, and calculates trade value impact using 12-team full PPR scoring, positional scarcity (VORP), starter vs. bench projection deltas, schedule strength, and market/Vegas player value trends. Call this whenever the user asks to evaluate a trade offer, find trade targets, bench, sit, play, waiver comparisons, trade upgrade a roster position."
+    },
+    {
+      "function_name": "analyzePlayers",
+      "description": "Returns detailed player-level breakdowns including 3-week target/snap trends, injury status, matchup difficulty, and weekly vs. rest-of-season projections in 12-team full PPR scoring. Call this whenever comparing specific players in a trade offer, checking sit/play candidates, or verifying a player's recent usage before recommending a deal."
     }
   ],
   "context_files": [],

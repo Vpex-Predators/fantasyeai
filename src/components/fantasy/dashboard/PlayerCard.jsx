@@ -49,6 +49,7 @@ export default function PlayerCard({ player, pending, analyzing, onOpen, onAnaly
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-sm font-semibold leading-tight text-white">{short(player.name)}</span>
+              <span className="shrink-0 text-sm font-normal text-white/50">({player.position})</span>
               <InjuryBadge status={player.injuryStatus} />
             </div>
             <div className="mt-1 flex items-center gap-2 text-[11px] text-white/45">

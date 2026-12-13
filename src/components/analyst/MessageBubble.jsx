@@ -34,6 +34,9 @@ function AssistantContent({ content }) {
 
 export default function MessageBubble({ message }) {
   const isUser = message.role === "user";
+  // Tool-only turns and in-flight placeholders have no text — render nothing
+  // rather than an empty bubble above the progress ring.
+  if (!message.content || !message.content.trim()) return null;
   return (
     <div className={isUser ? "flex justify-end" : "flex justify-start"}>
       <div
